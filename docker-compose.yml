@@ -1,0 +1,54 @@
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-trustvault}
+      POSTGRES_USER: ${POSTGRES_USER:-tv_migrator}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-tv_migrator_dev_pw}
+      TV_APP_PASSWORD: ${TV_APP_PASSWORD:-tv_app_dev_pw}
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+      - ./backend/migrations:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-tv_migrator} -d ${POSTGRES_DB:-trustvault}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build:
+      context: ./backend
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://tv_app:${TV_APP_PASSWORD:-tv_app_dev_pw}@db:5432/${POSTGRES_DB:-trustvault}
+      MIGRATOR_DATABASE_URL: postgresql://${POSTGRES_USER:-tv_migrator}:${POSTGRES_PASSWORD:-tv_migrator_dev_pw}@db:5432/${POSTGRES_DB:-trustvault}
+      AUDIT_HMAC_KEY: ${AUDIT_HMAC_KEY:-dev-only-audit-hmac-key-replace-in-production-0000000000000000}
+      APP_ORIGIN: ${APP_ORIGIN:-http://localhost:8080}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      STORAGE_DIR: /data/trustvault_files
+      CHECKPOINT_FILE: /data/trustvault_checkpoints/audit_checkpoint.json
+      ADMIN_STRICT_MODE: ${ADMIN_STRICT_MODE:-false}
+      REQUIRE_ADMIN_TOTP: ${REQUIRE_ADMIN_TOTP:-false}
+    volumes:
+      - vault_files:/data/trustvault_files
+      - audit_checkpoints:/data/trustvault_checkpoints
+    ports:
+      - "8000:8000"
+
+  web:
+    build:
+      context: ./frontend
+    restart: unless-stopped
+    depends_on:
+      - api
+    ports:
+      - "8080:80"
+
+volumes:
+  pg_data:
+  vault_files:
+  audit_checkpoints:
