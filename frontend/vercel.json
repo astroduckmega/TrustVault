@@ -2,7 +2,7 @@
   "rewrites": [
     {
       "source": "/api/:path*",
-      "destination": "https://trustvault-api.onrender.com/:path*"
+      "destination": "https://trustvault-api-73is.onrender.com/:path*"
     },
     {
       "source": "/(.*)",
