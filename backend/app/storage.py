@@ -102,13 +102,34 @@ async def save_upload(file: UploadFile) -> tuple[str, str, int, bytes]:
     return storage_key, content_type, total, data
 
 
-def delete_stored_file(storage_key: str) -> None:
+def delete_stored_file(storage_key: str, conn=None) -> None:
     try:
         path = resolve_storage_path(storage_key)
         if path.exists():
             os.remove(path)
     except OSError:
         pass
+    if conn is not None:
+        conn.execute("DELETE FROM document_blobs WHERE storage_key = %s", (storage_key,))
+
+
+def save_blob_to_db(conn, storage_key: str, data: bytes) -> None:
+    conn.execute(
+        "INSERT INTO document_blobs (storage_key, data) VALUES (%s, %s) ON CONFLICT (storage_key) DO NOTHING",
+        (storage_key, data),
+    )
+
+
+def ensure_local_file(conn, storage_key: str) -> Path:
+    """Return local path, restoring from PostgreSQL document_blobs if ephemeral disk was wiped."""
+    path = resolve_storage_path(storage_key)
+    if path.exists():
+        return path
+    row = conn.execute("SELECT data FROM document_blobs WHERE storage_key = %s", (storage_key,)).fetchone()
+    if not row:
+        raise HTTPException(status_code=404, detail="Document file not found")
+    path.write_bytes(bytes(row["data"]))
+    return path
 
 
 def iter_file_chunks(storage_key: str, chunk_size: int = 65536):

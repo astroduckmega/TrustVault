@@ -45,3 +45,22 @@ def get_db_tx() -> Iterator[psycopg.Connection]:
     """FastAPI dependency yielding a transactional database connection."""
     with get_tx() as conn:
         yield conn
+
+
+def ensure_blob_table() -> None:
+    """Create document_blobs via migrator role if not present yet (for ephemeral-disk hosts)."""
+    settings = get_settings()
+    try:
+        with psycopg.connect(settings.migrator_database_url, autocommit=True, connect_timeout=5) as conn:
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS document_blobs (
+                  storage_key text PRIMARY KEY,
+                  data        bytea NOT NULL,
+                  created_at  timestamptz NOT NULL DEFAULT now()
+                )
+                """
+            )
+            conn.execute("GRANT SELECT, INSERT, UPDATE, DELETE ON document_blobs TO tv_app")
+    except Exception:
+        pass

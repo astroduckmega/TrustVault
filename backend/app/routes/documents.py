@@ -24,9 +24,10 @@ async def upload_document(
     conn: psycopg.Connection = Depends(get_db_tx),
 ) -> dict[str, Any]:
     filename = storage.sanitize_filename(file.filename)
-    storage_key, content_type, size_bytes, _ = await storage.save_upload(file)
+    storage_key, content_type, size_bytes, data = await storage.save_upload(file)
     try:
         page_count = render.count_pages(storage_key, content_type)
+        storage.save_blob_to_db(conn, storage_key, data)
         doc = conn.execute(
             """
             INSERT INTO documents (owner_id, filename, content_type, size_bytes, page_count, storage_key)
@@ -229,6 +230,7 @@ def get_view_page(
 
     # Re-authorize on every page load (G2)
     doc = authz.authorize(conn, user, vs["document_id"], "view")
+    storage.ensure_local_file(conn, doc["storage_key"])
     png_bytes = render.render_page_png(doc["storage_key"], doc["content_type"], page_num, user["email"])
 
     return Response(
@@ -249,6 +251,7 @@ def download_document(
     # Authorize and commit the `download` audit entry BEFORE sending the first byte
     with get_tx() as conn:
         doc = authz.authorize(conn, user, doc_id, "download")
+        storage.ensure_local_file(conn, doc["storage_key"])
         audit.record(conn, user["id"], "download", document_id=doc["id"])
         storage_key = doc["storage_key"]
         filename = doc["filename"]

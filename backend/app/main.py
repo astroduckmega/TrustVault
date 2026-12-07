@@ -4,7 +4,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import get_settings
-from app.db import close_pool, get_pool
+from app.db import close_pool, ensure_blob_table, get_pool
 from app.routes import audit as audit_routes
 from app.routes import auth as auth_routes
 from app.routes import documents as doc_routes
@@ -13,6 +13,7 @@ from app.routes import shares as share_routes
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
+    ensure_blob_table()
     get_pool()
     yield
     close_pool()

@@ -12,12 +12,14 @@ export function SecureViewer({ session, onBack }: SecureViewerProps) {
   const [page, setPage] = useState(1);
   const [imgUrl, setImgUrl] = useState<string | null>(null);
   const [revoked, setRevoked] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     let active = true;
     let currentUrl: string | null = null;
     setLoading(true);
+    setLoadError(null);
 
     fetchPageBlobUrl(session.view_id, page)
       .then((url) => {
@@ -33,6 +35,8 @@ export function SecureViewer({ session, onBack }: SecureViewerProps) {
         if (!active) return;
         if (err instanceof ApiError && (err.status === 404 || err.status === 403 || err.status === 401)) {
           setRevoked(true);
+        } else {
+          setLoadError(err instanceof Error ? err.message : "Failed to load document page");
         }
       })
       .finally(() => {
@@ -72,7 +76,12 @@ export function SecureViewer({ session, onBack }: SecureViewerProps) {
 
       <div className="viewer-stage">
         {loading && !revoked && <p className="page-subtitle">Rendering watermarked page...</p>}
-        {!loading && imgUrl && !revoked && (
+        {!loading && loadError && !revoked && (
+          <div className="alert-error" role="alert" style={{ alignSelf: "center" }}>
+            {loadError}
+          </div>
+        )}
+        {!loading && !loadError && imgUrl && !revoked && (
           <img
             src={imgUrl}
             alt={`Page ${page} of ${session.filename}`}

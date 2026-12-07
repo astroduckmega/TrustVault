@@ -29,7 +29,7 @@ def purge_expired(conn: psycopg.Connection) -> int:
         conn.execute("DELETE FROM admin_share_approvals WHERE document_id = %s", (doc["id"],))
         conn.execute("DELETE FROM documents WHERE id = %s", (doc["id"],))
         audit.record(conn, None, "purge", document_id=doc["id"], detail={"filename": doc["filename"]})
-        storage.delete_stored_file(doc["storage_key"])
+        storage.delete_stored_file(doc["storage_key"], conn=conn)
         count += 1
     return count
 

@@ -91,6 +91,12 @@ CREATE TABLE IF NOT EXISTS admin_share_approvals (
   resolved_at     timestamptz
 );
 
+CREATE TABLE IF NOT EXISTS document_blobs (
+  storage_key   text PRIMARY KEY,
+  data          bytea NOT NULL,
+  created_at    timestamptz NOT NULL DEFAULT now()
+);
+
 CREATE INDEX IF NOT EXISTS idx_documents_owner ON documents(owner_id);
 CREATE INDEX IF NOT EXISTS idx_grants_user ON grants(user_id);
 CREATE INDEX IF NOT EXISTS idx_view_sessions_doc_user ON view_sessions(document_id, user_id);
@@ -114,5 +120,5 @@ FOR EACH STATEMENT EXECUTE FUNCTION audit_is_append_only();
 REVOKE ALL ON ALL TABLES IN SCHEMA public FROM PUBLIC;
 GRANT USAGE ON SCHEMA public TO tv_app;
 
-GRANT SELECT, INSERT, UPDATE, DELETE ON users, sessions, documents, grants, view_sessions, notices, admin_share_approvals TO tv_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON users, sessions, documents, grants, view_sessions, notices, admin_share_approvals, document_blobs TO tv_app;
 GRANT SELECT, INSERT ON audit_log TO tv_app;
