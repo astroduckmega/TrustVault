@@ -2,56 +2,72 @@
 
 A secure document-sharing system where the wrong person cannot reach a file, access is provable, and revocation takes effect immediately.
 
-## Architecture
+## Live Architecture
 
-- **API**: FastAPI (`backend/app/`) connecting as the least-privilege PostgreSQL role `tv_app`.
-- **Database**: PostgreSQL (`backend/migrations/001_init.sql`) with `tv_migrator` owning tables, `tv_app` restricted to `SELECT` and `INSERT` on `audit_log`, and an append-only trigger.
-- **Frontend**: React + Vite (`frontend/`) with a deep-navy & teal UI matching the TrustVault UI/UX deck.
+- **Frontend**: React + Vite (`frontend/`) deployed on **Vercel** (`frontend/vercel.json` proxies `/api/*` to the backend so `SameSite=Strict` cookies and `Origin` checks stay on one origin).
+- **API**: FastAPI (`backend/app/`) deployed on **Render** (`render.yaml`), connecting to PostgreSQL as the least-privilege `tv_app` role.
+- **Database & Blob Storage**: **Neon PostgreSQL** (`backend/migrations/001_init.sql`) with `tv_migrator` owning tables, `tv_app` restricted to `SELECT` and `INSERT` on `audit_log`, an append-only trigger (`audit_no_change`), and `document_blobs` persistence.
 - **Rendering**: Watermarked PNG page rendering via PyMuPDF and Pillow (`backend/app/render.py`).
 
-## Quick Start (Docker Compose)
+## Cloud Deployment (Vercel + Render + Neon)
 
-1. Copy `.env.example` to `.env` and set strong random secrets for `AUDIT_HMAC_KEY`, `POSTGRES_PASSWORD`, and `TV_APP_PASSWORD`.
-2. Start the stack:
-   ```sh
-   docker compose up --build -d
-   ```
-3. Open `http://localhost:8080` in your browser.
+1. **Database (Neon)**:
+   - Run [backend/migrations/001_init.sql](backend/migrations/001_init.sql) once in Neon's SQL Editor (replacing `tv_app_dev_pw` with your chosen `tv_app` password).
+   - Create the first admin account from a local terminal:
+     ```powershell
+     $env:MIGRATOR_DATABASE_URL="postgresql://<neon-owner-url>?sslmode=require"
+     .\backend\.venv\Scripts\python.exe backend\scripts\create_admin.py --email admin@example.com
+     ```
 
-## Creating the First Admin
+2. **Backend (Render)**:
+   - Deploy via [render.yaml](render.yaml) (Python Web Service, root directory `backend`).
+   - Set `DATABASE_URL` (using `tv_app`), `MIGRATOR_DATABASE_URL`, `AUDIT_HMAC_KEY`, and `APP_ORIGIN` (`https://<your-app>.vercel.app`).
 
-Admins are never created through sign-up. Run:
+3. **Frontend (Vercel)**:
+   - Set **Root Directory** to `frontend` and deploy.
+   - Ensure `destination` in [frontend/vercel.json](frontend/vercel.json) points to your Render service URL.
 
-```sh
-docker compose exec api python scripts/create_admin.py --email admin@example.com
+## Local Development
+
+### Backend
+```powershell
+cd backend
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --reload --port 8000
 ```
 
-Scan or enter the printed TOTP secret into an authenticator app.
+### Frontend
+```powershell
+cd frontend
+npm install
+npm run dev
+```
 
 ## Verifying the Audit Log
 
-```sh
-docker compose exec api python scripts/verify_audit.py
+```powershell
+$env:DATABASE_URL="postgresql://tv_app:<password>@<neon-host>/neondb?sslmode=require"
+.\backend\.venv\Scripts\python.exe backend\scripts\verify_audit.py
 ```
 
 Save an external checkpoint with:
-
-```sh
-docker compose exec api python scripts/checkpoint_audit.py
+```powershell
+.\backend\.venv\Scripts\python.exe backend\scripts\checkpoint_audit.py
 ```
 
 ## Running Tests
 
 Unit tests:
-```sh
+```powershell
 cd backend
-pytest tests/test_unit_core.py
+.\.venv\Scripts\python.exe -m pytest tests/test_unit_core.py -v
 ```
 
-Full security & PostgreSQL integration tests (requires a running PostgreSQL instance with `001_init.sql` applied):
-```sh
+Full security & PostgreSQL integration tests (runs in an isolated `trustvault_test` database):
+```powershell
 cd backend
-pytest
+.\.venv\Scripts\python.exe -m pytest -v
 ```
 
 ## Known Limits
