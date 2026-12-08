@@ -11,12 +11,12 @@ Exactly one entry per action. No gaps. No edits or deletion through the app. Tam
 - A transaction lock serialises writers, so `seq` has no gaps and the chain cannot fork.
 
 ```python
-def record(tx, actor, action, doc=None, target=None, detail=None):
-    tx.execute("SELECT pg_advisory_xact_lock(%s)", [AUDIT_LOCK])
-    last = tx.last_audit_entry()          # genesis values if empty
+def record(conn, actor, action, doc=None, target=None, detail=None):
+    conn.execute("SELECT pg_advisory_xact_lock(%s)", (AUDIT_LOCK_ID,))
+    last = last_audit_entry(conn)          # genesis values if empty
     entry = {
         "seq": last.seq + 1,
-        "at": tx.now(),
+        "at": now(),
         "actor_id": actor,
         "action": action,
         "document_id": doc,
@@ -24,8 +24,8 @@ def record(tx, actor, action, doc=None, target=None, detail=None):
         "detail": detail or {},
         "prev_hash": last.hash,
     }
-    entry["hash"] = hmac_sha256(AUDIT_KEY, canonical_bytes(entry))
-    tx.insert_audit(entry)
+    entry["hash"] = compute_hmac(AUDIT_HMAC_KEY, canonical_bytes(entry))
+    insert_audit(conn, entry)
 ```
 
 `canonical_bytes` must serialise fields in a fixed order and format, so verification gives the same result every time.
@@ -39,11 +39,8 @@ def record(tx, actor, action, doc=None, target=None, detail=None):
 | Repeating a share with no change | No state change, no entry |
 | Changing a level | One `share` with old and new level |
 | Refused request | One `access_denied`, written in its own transaction |
-| Admin reads an audit trail | One `audit_read`, visible to the document's owner |
 | Restore | One `restore` |
-| Admin over the hourly cap | One `admin_rate_limited` |
 | Purge after 30 days | One `purge`, written by the purge script |
-| Admin action | The reason is stored in `detail`, and an owner notice is created in the same transaction |
 
 ## Tamper evidence
 
@@ -65,7 +62,6 @@ def record(tx, actor, action, doc=None, target=None, detail=None):
 ## Who can read it
 
 - Owners see entries for their own documents, including deleted ones.
-- Admins see everything, including account events. Their reads are logged.
 
 ## Limit
 

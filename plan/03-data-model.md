@@ -5,8 +5,6 @@ CREATE TABLE users (
   id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   email         text NOT NULL UNIQUE,      -- stored lowercase
   password_hash text NOT NULL,
-  is_admin      boolean NOT NULL DEFAULT false,
-  totp_secret   text,                      -- required for admins
   created_at    timestamptz NOT NULL DEFAULT now()
 );
 
@@ -21,17 +19,12 @@ CREATE TABLE documents (
   owner_id      uuid NOT NULL REFERENCES users(id),
   filename      text NOT NULL,
   content_type  text NOT NULL,
+  size_bytes    bigint NOT NULL DEFAULT 0,
+  page_count    integer NOT NULL DEFAULT 1,
   storage_key   text NOT NULL UNIQUE,
   created_at    timestamptz NOT NULL DEFAULT now(),
   deleted_at    timestamptz,               -- soft delete keeps history
   purge_after   timestamptz                -- deleted_at + 30 days
-);
-
-CREATE TABLE notices (                     -- owner notice of admin actions
-  id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  user_id       uuid NOT NULL REFERENCES users(id),   -- the owner
-  audit_seq     bigint NOT NULL,           -- the audit entry it refers to
-  seen_at       timestamptz
 );
 
 CREATE TABLE grants (
@@ -59,6 +52,12 @@ CREATE TABLE audit_log (
   detail         jsonb NOT NULL DEFAULT '{}',
   prev_hash      bytea NOT NULL,
   hash           bytea NOT NULL
+);
+
+CREATE TABLE document_blobs (
+  storage_key    text PRIMARY KEY,
+  data           bytea NOT NULL,
+  created_at     timestamptz NOT NULL DEFAULT now()
 );
 ```
 

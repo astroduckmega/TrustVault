@@ -4,25 +4,22 @@
 
 - Passwords hashed with Argon2id. Minimum length 12.
 - Login creates a random 256-bit token. Only its hash is stored.
-- Cookie flags: `HttpOnly`, `Secure`, `SameSite=Strict`.
+- Cookie flags: `HttpOnly`, `Secure` (in HTTPS production), `SameSite=Strict`.
 - Sessions expire and are deleted on logout.
 - State-changing requests also require a matching `Origin` header.
 - Login is rate limited per account and per IP.
 - Failed logins return one generic message.
-- Admins must also pass a TOTP code. Admin sessions expire after 1 hour.
 
 ## Permission table
 
-| Action | Owner | Download | View | Admin | Stranger |
-|---|---|---|---|---|---|
-| View | Yes | Yes | Yes | No | No |
-| Download | Yes | Yes | No | No | No |
-| Share / revoke | Yes | No | No | Yes | No |
-| Delete | Yes | No | No | Yes | No |
-| Read audit | Yes | No | No | Yes (logged) | No |
-| Restore | Yes | No | No | Yes | No |
-
-The Admin column means an admin with no grant on that document. Admin actions need a reason, notify the owner and are rate limited. See [09-admin-safeguards.md](09-admin-safeguards.md).
+| Action | Owner | Download | View | Stranger |
+|---|---|---|---|---|
+| View | Yes | Yes | Yes | No |
+| Download | Yes | Yes | No | No |
+| Share / revoke | Yes | No | No | No |
+| Delete | Yes | No | No | No |
+| Read audit | Yes | No | No | No |
+| Restore | Yes | No | No | No |
 
 ## The single check
 
@@ -30,27 +27,20 @@ The Admin column means an admin with no grant on that document. Admin actions ne
 RANK = {"view": 1, "download": 2}
 MANAGE = {"share", "revoke", "delete", "restore", "audit"}
 
-def authorize(db, user, doc_id, action, reason=None, target_id=None):
-    doc = db.lock_document(doc_id, for_change=action in MANAGE - {"audit"})
+def authorize(conn, user, doc_id, action):
+    doc = lock_document(conn, doc_id, for_update=action in MANAGE - {"audit"})
     if doc is None:
         raise NotFound()
     if doc.deleted_at and action not in {"audit", "restore"}:
         raise NotFound()
     if doc.owner_id == user.id:
         return doc
-    if user.is_admin and action in MANAGE:
-        if action == "share" and target_id == user.id:
-            raise Forbidden()                  # no self-sharing
-        if action != "audit" and not valid_reason(reason):
-            raise Invalid()                    # reason required
-        enforce_admin_rate_limit(db, user)     # may raise TooManyRequests
-        return doc
-    grant = db.get_grant(doc_id, user.id)      # fresh read every time
+    grant = get_grant(conn, doc_id, user.id)      # fresh read every time
     if grant is None:
         raise NotFound()
     if action in RANK and RANK[grant.level] >= RANK[action]:
         return doc
-    raise Forbidden()                          # unknown actions end here
+    raise Forbidden()                              # unknown/manage actions end here
 ```
 
 ## How each guarantee holds
@@ -73,7 +63,7 @@ def authorize(db, user, doc_id, action, reason=None, target_id=None):
 - Recipients cannot share.
 
 ### G4: Owners only
-- Share, revoke and delete all pass through the same check.
+- Share, revoke, delete, restore, and audit all pass through the same check.
 - `owner_id` is set from the session at upload and cannot be changed through the API.
 
 ## Upload safety
