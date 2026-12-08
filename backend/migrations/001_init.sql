@@ -16,15 +16,12 @@ CREATE TABLE IF NOT EXISTS users (
   id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   email         text NOT NULL UNIQUE,
   password_hash text NOT NULL,
-  is_admin      boolean NOT NULL DEFAULT false,
-  totp_secret   text,
   created_at    timestamptz NOT NULL DEFAULT now()
 );
 
 CREATE TABLE IF NOT EXISTS sessions (
   token_hash      bytea PRIMARY KEY,
   user_id         uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  totp_verified   boolean NOT NULL DEFAULT false,
   expires_at      timestamptz NOT NULL,
   created_at      timestamptz NOT NULL DEFAULT now()
 );
@@ -69,28 +66,6 @@ CREATE TABLE IF NOT EXISTS audit_log (
   hash           bytea NOT NULL
 );
 
-CREATE TABLE IF NOT EXISTS notices (
-  id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  user_id       uuid NOT NULL REFERENCES users(id),
-  audit_seq     bigint NOT NULL REFERENCES audit_log(seq),
-  seen_at       timestamptz,
-  created_at    timestamptz NOT NULL DEFAULT now()
-);
-
--- Optional strict mode: two-admin approval queue for admin shares
-CREATE TABLE IF NOT EXISTS admin_share_approvals (
-  id              uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  document_id     uuid NOT NULL REFERENCES documents(id),
-  target_user_id  uuid NOT NULL REFERENCES users(id),
-  level           text NOT NULL CHECK (level IN ('view', 'download')),
-  reason          text NOT NULL,
-  requested_by    uuid NOT NULL REFERENCES users(id),
-  approved_by     uuid REFERENCES users(id),
-  status          text NOT NULL CHECK (status IN ('pending', 'approved', 'rejected')) DEFAULT 'pending',
-  created_at      timestamptz NOT NULL DEFAULT now(),
-  resolved_at     timestamptz
-);
-
 CREATE TABLE IF NOT EXISTS document_blobs (
   storage_key   text PRIMARY KEY,
   data          bytea NOT NULL,
@@ -102,7 +77,6 @@ CREATE INDEX IF NOT EXISTS idx_grants_user ON grants(user_id);
 CREATE INDEX IF NOT EXISTS idx_view_sessions_doc_user ON view_sessions(document_id, user_id);
 CREATE INDEX IF NOT EXISTS idx_audit_doc_seq ON audit_log(document_id, seq DESC);
 CREATE INDEX IF NOT EXISTS idx_audit_actor_action_at ON audit_log(actor_id, action, at DESC);
-CREATE INDEX IF NOT EXISTS idx_notices_user ON notices(user_id, created_at DESC);
 
 -- 3. Append-only protection on audit_log
 CREATE OR REPLACE FUNCTION audit_is_append_only() RETURNS trigger
@@ -120,5 +94,5 @@ FOR EACH STATEMENT EXECUTE FUNCTION audit_is_append_only();
 REVOKE ALL ON ALL TABLES IN SCHEMA public FROM PUBLIC;
 GRANT USAGE ON SCHEMA public TO tv_app;
 
-GRANT SELECT, INSERT, UPDATE, DELETE ON users, sessions, documents, grants, view_sessions, notices, admin_share_approvals, document_blobs TO tv_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON users, sessions, documents, grants, view_sessions, document_blobs TO tv_app;
 GRANT SELECT, INSERT ON audit_log TO tv_app;

@@ -13,12 +13,8 @@ class Settings(BaseSettings):
     storage_dir: str = "./data/trustvault_files"
     checkpoint_file: str = "./data/trustvault_checkpoints/audit_checkpoint.json"
     max_upload_bytes: int = 20 * 1024 * 1024
-    admin_strict_mode: bool = False
-    require_admin_totp: bool = False
 
     session_ttl_hours: int = 24
-    admin_session_ttl_hours: int = 1
-    admin_hourly_action_limit: int = 20
     render_timeout_seconds: int = 10
 
 

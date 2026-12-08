@@ -60,7 +60,6 @@ def client(pg_dsn, tmp_path, monkeypatch):
     monkeypatch.setenv("STORAGE_DIR", str(tmp_path / "files"))
     monkeypatch.setenv("CHECKPOINT_FILE", str(tmp_path / "checkpoint.json"))
     monkeypatch.setenv("APP_ORIGIN", "http://testserver")
-    monkeypatch.setenv("REQUIRE_ADMIN_TOTP", "true")
 
     from app.config import get_settings
     from app.db import close_pool
@@ -70,7 +69,7 @@ def client(pg_dsn, tmp_path, monkeypatch):
 
     with psycopg.connect(pg_dsn["migrator"], row_factory=dict_row, autocommit=True) as conn:
         conn.execute("ALTER TABLE audit_log DISABLE TRIGGER audit_no_change")
-        conn.execute("TRUNCATE notices, view_sessions, grants, admin_share_approvals, documents, sessions, users, audit_log CASCADE")
+        conn.execute("TRUNCATE view_sessions, grants, documents, sessions, users, audit_log CASCADE")
         conn.execute("ALTER TABLE audit_log ENABLE TRIGGER audit_no_change")
 
     from app.main import app

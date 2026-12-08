@@ -20,8 +20,6 @@ services:
         sync: false
       - key: COOKIE_SECURE
         value: "true"
-      - key: REQUIRE_ADMIN_TOTP
-        value: "false"
       - key: STORAGE_DIR
         value: "/tmp/trustvault_files"
       - key: CHECKPOINT_FILE

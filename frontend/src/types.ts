@@ -1,7 +1,6 @@
 export interface User {
   id: string;
   email: string;
-  is_admin: boolean;
 }
 
 export interface ShareGrant {
@@ -53,19 +52,6 @@ export interface AuditEntry {
   detail: Record<string, unknown>;
 }
 
-export interface Notice {
-  id: string;
-  audit_seq: number;
-  seen_at: string | null;
-  created_at: string;
-  action: string;
-  document_id: string | null;
-  document_name: string | null;
-  actor_email: string | null;
-  target_email: string | null;
-  reason: string | null;
-}
-
 export interface ViewSession {
   view_id: string;
   document_id: string;
@@ -73,16 +59,4 @@ export interface ViewSession {
   page_count: number;
   level: "owner" | "view" | "download";
   expires_at: string;
-}
-
-export interface AdminSummary {
-  actions_this_hour: number;
-  hourly_limit: number;
-  deleted_documents: {
-    id: string;
-    filename: string;
-    owner_email: string;
-    deleted_at: string;
-    days_remaining: number;
-  }[];
 }

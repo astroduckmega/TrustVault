@@ -8,7 +8,6 @@ import {
   LogOut,
   Shield,
   ShieldCheck,
-  Terminal,
   Trash2,
   Upload,
 } from "lucide-react";
@@ -17,17 +16,15 @@ import { AuthPage } from "./components/AuthPage";
 import { RevokeDialog, ShareDialog, UploadDialog } from "./components/Modals";
 import { SecureViewer } from "./components/SecureViewer";
 import type {
-  AdminSummary,
   AuditEntry,
   DashboardStats,
   MyDocument,
-  Notice,
   SharedDocument,
   User,
   ViewSession,
 } from "./types";
 
-type Tab = "dashboard" | "mine" | "shared" | "audit" | "admin";
+type Tab = "dashboard" | "mine" | "shared" | "audit";
 
 function initials(email: string): string {
   const local = email.split("@")[0] || email;
@@ -37,7 +34,7 @@ function initials(email: string): string {
 function actionPillClass(action: string): string {
   if (action === "upload") return "pill pill-teal";
   if (action === "share" || action === "download") return "pill pill-blue";
-  if (action === "revoke" || action === "access_denied" || action === "delete" || action === "admin_rate_limited") {
+  if (action === "revoke" || action === "access_denied" || action === "delete") {
     return "pill pill-red";
   }
   return "pill pill-slate";
@@ -45,7 +42,6 @@ function actionPillClass(action: string): string {
 
 function formatAuditDetail(e: AuditEntry): string {
   const d = e.detail || {};
-  if (typeof d.reason === "string" && d.reason) return `Reason: ${d.reason}`;
   if (e.action === "upload") return "New document uploaded";
   if (e.action === "share") return `Shared with ${d.target_email ?? e.target_email ?? "colleague"} (${d.new_level ?? ""})`;
   if (e.action === "revoke") return `Access revoked from ${d.target_email ?? e.target_email ?? "colleague"}`;
@@ -54,7 +50,6 @@ function formatAuditDetail(e: AuditEntry): string {
   if (e.action === "login") return "Successful login";
   if (e.action === "login_failed") return "Failed login attempt";
   if (e.action === "access_denied") return "Access attempt refused";
-  if (e.action === "audit_read") return "Audit log viewed";
   if (e.action === "delete") return "Document moved to trash";
   if (e.action === "restore") return "Document restored";
   return e.action;
@@ -69,10 +64,8 @@ export function App() {
   const [showTrash, setShowTrash] = useState(false);
   const [stats, setStats] = useState<DashboardStats>({ documents: 0, active_shares: 0, revoked_access: 0 });
   const [sharedDocs, setSharedDocs] = useState<SharedDocument[]>([]);
-  const [notices, setNotices] = useState<Notice[]>([]);
   const [auditEntries, setAuditEntries] = useState<AuditEntry[]>([]);
   const [auditDocFilter, setAuditDocFilter] = useState<string | null>(null);
-  const [adminSummary, setAdminSummary] = useState<AdminSummary | null>(null);
 
   const [uploadOpen, setUploadOpen] = useState(false);
   const [shareDoc, setShareDoc] = useState<MyDocument | null>(null);
@@ -91,32 +84,22 @@ export function App() {
     if (!user) return;
     setBannerError(null);
     try {
-      const [mineRes, sharedRes, noticesRes] = await Promise.all([
+      const [mineRes, sharedRes] = await Promise.all([
         apiFetch<{ documents: MyDocument[]; stats: DashboardStats }>(
           `/documents/mine?include_deleted=${showTrash ? "true" : "false"}`
         ),
         apiFetch<{ documents: SharedDocument[] }>("/documents/shared"),
-        apiFetch<{ notices: Notice[] }>("/notices"),
       ]);
       setMyDocs(mineRes.documents);
       setStats(mineRes.stats);
       setSharedDocs(sharedRes.documents);
-      setNotices(noticesRes.notices);
 
       if (auditDocFilter) {
         const a = await apiFetch<{ entries: AuditEntry[] }>(`/documents/${auditDocFilter}/audit`);
         setAuditEntries(a.entries);
-      } else if (user.is_admin && tab === "audit") {
-        const a = await apiFetch<{ entries: AuditEntry[] }>("/admin/audit");
-        setAuditEntries(a.entries);
       } else {
         const a = await apiFetch<{ entries: AuditEntry[] }>("/audit/mine");
         setAuditEntries(a.entries);
-      }
-
-      if (user.is_admin) {
-        const sum = await apiFetch<AdminSummary>("/admin/summary");
-        setAdminSummary(sum);
       }
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
@@ -125,7 +108,7 @@ export function App() {
         setBannerError(err.message);
       }
     }
-  }, [user, showTrash, auditDocFilter, tab]);
+  }, [user, showTrash, auditDocFilter]);
 
   useEffect(() => {
     loadWorkspaceData();
@@ -160,28 +143,14 @@ export function App() {
     }
   }
 
-  async function handleRestoreDoc(docId: string, promptReason: boolean) {
+  async function handleRestoreDoc(docId: string) {
     setBannerError(null);
-    let reason: string | undefined;
-    if (promptReason) {
-      const input = window.prompt("Enter reason for restoring this document (min 10 characters):");
-      if (!input) return;
-      reason = input;
-    }
     try {
-      await apiFetch(`/documents/${docId}/restore`, {
-        method: "POST",
-        body: JSON.stringify({ reason }),
-      });
+      await apiFetch(`/documents/${docId}/restore`, { method: "POST" });
       loadWorkspaceData();
     } catch (err) {
       setBannerError(err instanceof ApiError ? err.message : "Restore failed");
     }
-  }
-
-  async function dismissNotice(id: string) {
-    await apiFetch(`/notices/${id}/seen`, { method: "POST" });
-    setNotices((prev) => prev.map((n) => (n.id === id ? { ...n, seen_at: new Date().toISOString() } : n)));
   }
 
   if (!authChecked) {
@@ -203,7 +172,6 @@ export function App() {
     );
   }
 
-  const unseenNotices = notices.filter((n) => !n.seen_at);
   const visibleDocs = myDocs.filter((d) => (showTrash ? d.deleted_at !== null : d.deleted_at === null));
 
   return (
@@ -266,24 +234,6 @@ export function App() {
             <Activity size={18} />
             Audit Trail
           </button>
-
-          {user.is_admin && (
-            <>
-              <div className="nav-divider" />
-              <button
-                type="button"
-                className={`nav-item ${tab === "admin" && !viewSession ? "active" : ""}`}
-                onClick={() => {
-                  setViewSession(null);
-                  setAuditDocFilter(null);
-                  setTab("admin");
-                }}
-              >
-                <Terminal size={18} />
-                Admin Console
-              </button>
-            </>
-          )}
         </nav>
 
         <div className="sidebar-verified">
@@ -298,7 +248,7 @@ export function App() {
 
         <div className="sidebar-user">
           <div className="sidebar-user-email" title={user.email}>
-            {user.email} {user.is_admin ? "(Admin)" : ""}
+            {user.email}
           </div>
           <button type="button" className="sidebar-logout" onClick={handleLogout}>
             <LogOut size={14} /> Sign Out
@@ -419,41 +369,6 @@ export function App() {
                   </div>
                 </div>
 
-                {unseenNotices.map((n) => (
-                  <div key={n.id} className="notice-banner" role="status">
-                    <div className="notice-text">
-                      <div>
-                        Admin <strong>{n.actor_email ?? "Admin"}</strong> performed{" "}
-                        <strong>{n.action}</strong> on{" "}
-                        <strong>{n.document_name ?? "your document"}</strong>
-                        {n.target_email ? ` (${n.target_email})` : ""}.
-                      </div>
-                      {n.reason && <div className="notice-reason">Reason: {n.reason}</div>}
-                    </div>
-                    <div style={{ display: "flex", gap: 12 }}>
-                      {n.document_id && (
-                        <button
-                          type="button"
-                          className="notice-action"
-                          onClick={() => {
-                            setAuditDocFilter(n.document_id);
-                            setTab("audit");
-                          }}
-                        >
-                          View details
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        className="link-slate"
-                        onClick={() => dismissNotice(n.id)}
-                      >
-                        Dismiss
-                      </button>
-                    </div>
-                  </div>
-                ))}
-
                 <div className="card table-card">
                   <table className="data-table">
                     <thead>
@@ -553,7 +468,7 @@ export function App() {
                                       type="button"
                                       className="btn btn-outline-teal"
                                       style={{ padding: "6px 12px", fontSize: 13 }}
-                                      onClick={() => handleRestoreDoc(doc.id, false)}
+                                      onClick={() => handleRestoreDoc(doc.id)}
                                     >
                                       Restore
                                     </button>
@@ -647,7 +562,7 @@ export function App() {
                     <p className="page-subtitle">
                       {auditDocFilter
                         ? "Immutable record for the selected document."
-                        : "Immutable record of system and document activity."}
+                        : "Immutable record of your document activity."}
                     </p>
                   </div>
                   <div className="append-only-badge">
@@ -678,7 +593,7 @@ export function App() {
                         <th>Actor</th>
                         <th>Action</th>
                         <th>Document</th>
-                        <th>Detail / Reason</th>
+                        <th>Detail</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -708,98 +623,6 @@ export function App() {
                 </div>
               </>
             )}
-
-            {tab === "admin" && user.is_admin && (
-              <>
-                <div className="page-header">
-                  <div>
-                    <h1 className="page-title">Admin Console</h1>
-                    <p className="page-subtitle">Monitor activity and manage your TrustVault environment.</p>
-                  </div>
-                </div>
-
-                <div className="admin-top-grid">
-                  <div className="card" style={{ padding: "24px 26px" }}>
-                    <h2 style={{ margin: "0 0 8px", fontSize: 22, color: "var(--navy-900)" }}>
-                      Audit summary
-                    </h2>
-                    <div style={{ fontSize: 15, color: "var(--slate-500)" }}>
-                      Admin actions this hour:{" "}
-                      <strong style={{ fontSize: 28, color: "var(--teal-500)", marginLeft: 8 }}>
-                        {adminSummary?.actions_this_hour ?? 0}
-                      </strong>{" "}
-                      <span style={{ fontSize: 18, color: "var(--navy-900)", fontWeight: 600 }}>
-                        of {adminSummary?.hourly_limit ?? 20}
-                      </span>
-                    </div>
-                    <div className="progress-track">
-                      <div
-                        className="progress-fill"
-                        style={{
-                          width: `${Math.min(
-                            100,
-                            ((adminSummary?.actions_this_hour ?? 0) /
-                              (adminSummary?.hourly_limit || 20)) *
-                              100
-                          )}%`,
-                        }}
-                      />
-                    </div>
-                  </div>
-
-                  <div className="admin-callout">
-                    Admin actions require a reason and notify the owner.
-                  </div>
-                </div>
-
-                <div className="card table-card">
-                  <div style={{ padding: "18px 20px 8px", fontWeight: 700, fontSize: 16 }}>
-                    Deleted files
-                  </div>
-                  <table className="data-table">
-                    <thead>
-                      <tr>
-                        <th>File name</th>
-                        <th>Owner</th>
-                        <th>Deleted</th>
-                        <th>Expires in</th>
-                        <th />
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {!adminSummary || adminSummary.deleted_documents.length === 0 ? (
-                        <tr>
-                          <td colSpan={5} style={{ textAlign: "center", padding: 32, color: "var(--slate-500)" }}>
-                            No deleted files in the 30-day restore window.
-                          </td>
-                        </tr>
-                      ) : (
-                        adminSummary.deleted_documents.map((d) => (
-                          <tr key={d.id}>
-                            <td style={{ fontWeight: 600 }}>{d.filename}</td>
-                            <td style={{ color: "var(--slate-500)" }}>{d.owner_email}</td>
-                            <td style={{ color: "var(--slate-500)" }}>
-                              {formatRelativeTime(d.deleted_at)}
-                            </td>
-                            <td>{d.days_remaining} days</td>
-                            <td style={{ textAlign: "right" }}>
-                              <button
-                                type="button"
-                                className="btn btn-outline-teal"
-                                style={{ padding: "6px 14px", fontSize: 13 }}
-                                onClick={() => handleRestoreDoc(d.id, d.owner_email !== user.email)}
-                              >
-                                Restore
-                              </button>
-                            </td>
-                          </tr>
-                        ))
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-              </>
-            )}
           </>
         )}
       </main>
@@ -811,13 +634,11 @@ export function App() {
       />
       <ShareDialog
         doc={shareDoc}
-        isAdmin={user.is_admin && shareDoc !== null}
         onClose={() => setShareDoc(null)}
         onShared={loadWorkspaceData}
       />
       <RevokeDialog
         doc={revokeDoc}
-        isAdmin={user.is_admin && revokeDoc !== null}
         onClose={() => setRevokeDoc(null)}
         onRevoked={loadWorkspaceData}
       />

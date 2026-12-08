@@ -1,8 +1,6 @@
 import io
-import os
 from datetime import datetime, timezone
 
-import pyotp
 from fastapi import HTTPException
 from PIL import Image
 import pytest
@@ -38,15 +36,10 @@ def test_disallowed_uploads_rejected(payload):
     assert exc.value.status_code == 422
 
 
-def test_password_hash_and_totp():
+def test_password_hash_verify():
     h = auth.hash_password("correct-horse-battery-staple")
     assert auth.verify_password(h, "correct-horse-battery-staple")
     assert not auth.verify_password(h, "wrong-password")
-
-    secret = pyotp.random_base32()
-    code = pyotp.TOTP(secret).now()
-    assert auth.verify_totp(secret, code)
-    assert not auth.verify_totp(secret, "000000")
 
 
 def test_audit_canonical_hmac_deterministic():

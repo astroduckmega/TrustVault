@@ -3,18 +3,13 @@ from urllib.parse import quote
 from uuid import UUID
 
 import psycopg
-from fastapi import APIRouter, Body, Depends, File, HTTPException, Query, Response, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel
 
 from app import audit, auth, authz, render, storage
 from app.db import get_db_tx, get_tx
 
 router = APIRouter(tags=["documents"])
-
-
-class ReasonBody(BaseModel):
-    reason: str | None = None
 
 
 @router.post("/documents", status_code=201)
@@ -292,13 +287,10 @@ def download_document(
 @router.delete("/documents/{doc_id}")
 def delete_document(
     doc_id: UUID,
-    reason: str | None = Query(default=None),
-    body: ReasonBody | None = Body(default=None),
     user: dict[str, Any] = Depends(auth.get_current_user),
     conn: psycopg.Connection = Depends(get_db_tx),
 ) -> dict[str, Any]:
-    effective_reason = (body.reason if body else None) or reason
-    doc = authz.authorize(conn, user, doc_id, "delete", reason=effective_reason)
+    doc = authz.authorize(conn, user, doc_id, "delete")
 
     conn.execute(
         """
@@ -309,18 +301,7 @@ def delete_document(
         (doc["id"],),
     )
     conn.execute("DELETE FROM view_sessions WHERE document_id = %s", (doc["id"],))
-
-    is_admin_act = user["is_admin"] and doc["owner_id"] != user["id"]
-    detail = {"filename": doc["filename"]}
-    if is_admin_act and effective_reason:
-        detail["reason"] = effective_reason.strip()
-
-    seq = audit.record(conn, user["id"], "delete", document_id=doc["id"], detail=detail)
-    if is_admin_act:
-        conn.execute(
-            "INSERT INTO notices (user_id, audit_seq) VALUES (%s, %s)",
-            (doc["owner_id"], seq),
-        )
+    audit.record(conn, user["id"], "delete", document_id=doc["id"], detail={"filename": doc["filename"]})
 
     return {"status": "deleted", "id": str(doc["id"])}
 
@@ -328,13 +309,10 @@ def delete_document(
 @router.post("/documents/{doc_id}/restore")
 def restore_document(
     doc_id: UUID,
-    reason: str | None = Query(default=None),
-    body: ReasonBody | None = Body(default=None),
     user: dict[str, Any] = Depends(auth.get_current_user),
     conn: psycopg.Connection = Depends(get_db_tx),
 ) -> dict[str, Any]:
-    effective_reason = (body.reason if body else None) or reason
-    doc = authz.authorize(conn, user, doc_id, "restore", reason=effective_reason)
+    doc = authz.authorize(conn, user, doc_id, "restore")
 
     if doc["deleted_at"] is None:
         return {"status": "active", "id": str(doc["id"])}
@@ -350,17 +328,6 @@ def restore_document(
         "UPDATE documents SET deleted_at = NULL, purge_after = NULL WHERE id = %s",
         (doc["id"],),
     )
-
-    is_admin_act = user["is_admin"] and doc["owner_id"] != user["id"]
-    detail = {"filename": doc["filename"]}
-    if is_admin_act and effective_reason:
-        detail["reason"] = effective_reason.strip()
-
-    seq = audit.record(conn, user["id"], "restore", document_id=doc["id"], detail=detail)
-    if is_admin_act:
-        conn.execute(
-            "INSERT INTO notices (user_id, audit_seq) VALUES (%s, %s)",
-            (doc["owner_id"], seq),
-        )
+    audit.record(conn, user["id"], "restore", document_id=doc["id"], detail={"filename": doc["filename"]})
 
     return {"status": "restored", "id": str(doc["id"])}

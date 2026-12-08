@@ -31,8 +31,6 @@ services:
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
       STORAGE_DIR: /data/trustvault_files
       CHECKPOINT_FILE: /data/trustvault_checkpoints/audit_checkpoint.json
-      ADMIN_STRICT_MODE: ${ADMIN_STRICT_MODE:-false}
-      REQUIRE_ADMIN_TOTP: ${REQUIRE_ADMIN_TOTP:-false}
     volumes:
       - vault_files:/data/trustvault_files
       - audit_checkpoints:/data/trustvault_checkpoints

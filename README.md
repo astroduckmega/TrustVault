@@ -13,11 +13,6 @@ A secure document-sharing system where the wrong person cannot reach a file, acc
 
 1. **Database (Neon)**:
    - Run [backend/migrations/001_init.sql](backend/migrations/001_init.sql) once in Neon's SQL Editor (replacing `tv_app_dev_pw` with your chosen `tv_app` password).
-   - Create the first admin account from a local terminal:
-     ```powershell
-     $env:MIGRATOR_DATABASE_URL="postgresql://<neon-owner-url>?sslmode=require"
-     .\backend\.venv\Scripts\python.exe backend\scripts\create_admin.py --email admin@example.com
-     ```
 
 2. **Backend (Render)**:
    - Deploy via [render.yaml](render.yaml) (Python Web Service, root directory `backend`).
@@ -75,4 +70,3 @@ cd backend
 - A view-only user can still take screenshots or photograph the screen.
 - Revoke cannot recall a file already downloaded, or pages already shown on screen.
 - A database superuser who also controls `AUDIT_HMAC_KEY` could rewrite history; external checkpoints in separate storage detect truncation.
-- An admin can share a file with someone else (not themselves); the owner receives a notice and can revoke, but copies already taken cannot be recalled.

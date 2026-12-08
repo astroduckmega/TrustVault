@@ -10,8 +10,6 @@ interface AuthPageProps {
 export function AuthPage({ onAuthenticated }: AuthPageProps) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [totpCode, setTotpCode] = useState("");
-  const [requiresTotp, setRequiresTotp] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -20,23 +18,11 @@ export function AuthPage({ onAuthenticated }: AuthPageProps) {
     setError(null);
     setLoading(true);
     try {
-      if (requiresTotp) {
-        const res = await apiFetch<{ user: User }>("/auth/totp", {
-          method: "POST",
-          body: JSON.stringify({ code: totpCode }),
-        });
-        onAuthenticated(res.user);
-      } else {
-        const res = await apiFetch<{ requires_totp: boolean; user: User }>("/auth/login", {
-          method: "POST",
-          body: JSON.stringify({ email, password }),
-        });
-        if (res.requires_totp) {
-          setRequiresTotp(true);
-        } else {
-          onAuthenticated(res.user);
-        }
-      }
+      const res = await apiFetch<{ user: User }>("/auth/login", {
+        method: "POST",
+        body: JSON.stringify({ email, password }),
+      });
+      onAuthenticated(res.user);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Unable to sign in");
     } finally {
@@ -83,80 +69,55 @@ export function AuthPage({ onAuthenticated }: AuthPageProps) {
 
       <div className="auth-card">
         <h2>Welcome to TrustVault</h2>
-        <p className="auth-card-sub">
-          {requiresTotp ? "Enter your authenticator code to finish admin sign-in" : "Sign in or create your account"}
-        </p>
+        <p className="auth-card-sub">Sign in or create your account</p>
 
         {error && <div className="alert-error" role="alert">{error}</div>}
 
         <form onSubmit={handleSignIn}>
-          {!requiresTotp ? (
-            <>
-              <div className="field-group">
-                <label className="field-label" htmlFor="auth-email">
-                  Email
-                </label>
-                <input
-                  id="auth-email"
-                  className="field-input"
-                  type="email"
-                  autoComplete="email"
-                  placeholder="Enter your email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  required
-                />
-              </div>
+          <div className="field-group">
+            <label className="field-label" htmlFor="auth-email">
+              Email
+            </label>
+            <input
+              id="auth-email"
+              className="field-input"
+              type="email"
+              autoComplete="email"
+              placeholder="Enter your email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              required
+            />
+          </div>
 
-              <div className="field-group">
-                <label className="field-label" htmlFor="auth-password">
-                  Password
-                </label>
-                <input
-                  id="auth-password"
-                  className="field-input"
-                  type="password"
-                  autoComplete="current-password"
-                  placeholder="Enter your password (min 12 characters)"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  required
-                />
-              </div>
-            </>
-          ) : (
-            <div className="field-group">
-              <label className="field-label" htmlFor="auth-totp">
-                Authenticator TOTP Code
-              </label>
-              <input
-                id="auth-totp"
-                className="field-input"
-                type="text"
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                placeholder="6-digit verification code"
-                value={totpCode}
-                onChange={(e) => setTotpCode(e.target.value)}
-                required
-              />
-            </div>
-          )}
+          <div className="field-group">
+            <label className="field-label" htmlFor="auth-password">
+              Password
+            </label>
+            <input
+              id="auth-password"
+              className="field-input"
+              type="password"
+              autoComplete="current-password"
+              placeholder="Enter your password (min 12 characters)"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              required
+            />
+          </div>
 
           <div className="auth-actions">
             <button type="submit" className="btn btn-primary btn-full" disabled={loading}>
-              {loading ? "Verifying..." : requiresTotp ? "Verify Code" : "Sign In"}
+              {loading ? "Signing in..." : "Sign In"}
             </button>
-            {!requiresTotp && (
-              <button
-                type="button"
-                className="btn btn-outline-teal btn-full"
-                onClick={handleSignUp}
-                disabled={loading}
-              >
-                Sign Up
-              </button>
-            )}
+            <button
+              type="button"
+              className="btn btn-outline-teal btn-full"
+              onClick={handleSignUp}
+              disabled={loading}
+            >
+              Sign Up
+            </button>
           </div>
         </form>
 

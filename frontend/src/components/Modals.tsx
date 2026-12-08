@@ -5,16 +5,14 @@ import type { MyDocument } from "../types";
 
 interface ShareDialogProps {
   doc: MyDocument | null;
-  isAdmin: boolean;
   onClose: () => void;
   onShared: () => void;
 }
 
-export function ShareDialog({ doc, isAdmin, onClose, onShared }: ShareDialogProps) {
+export function ShareDialog({ doc, onClose, onShared }: ShareDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [email, setEmail] = useState("");
   const [level, setLevel] = useState<"view" | "download">("view");
-  const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -24,7 +22,6 @@ export function ShareDialog({ doc, isAdmin, onClose, onShared }: ShareDialogProp
     if (doc && !el.open) {
       setEmail("");
       setLevel("view");
-      setReason("");
       setError(null);
       el.showModal();
     } else if (!doc && el.open) {
@@ -40,7 +37,7 @@ export function ShareDialog({ doc, isAdmin, onClose, onShared }: ShareDialogProp
     try {
       await apiFetch(`/documents/${doc.id}/shares`, {
         method: "PUT",
-        body: JSON.stringify({ email, level, reason: reason.trim() || undefined }),
+        body: JSON.stringify({ email, level }),
       });
       onShared();
       onClose();
@@ -101,21 +98,6 @@ export function ShareDialog({ doc, isAdmin, onClose, onShared }: ShareDialogProp
           </div>
         </div>
 
-        <div className="field-group">
-          <label className="field-label" htmlFor="share-reason">
-            Reason {isAdmin ? "(required for admins, min 10 chars)" : "(optional)"}
-          </label>
-          <textarea
-            id="share-reason"
-            className="field-textarea"
-            rows={3}
-            placeholder="Enter reason for sharing"
-            value={reason}
-            onChange={(e) => setReason(e.target.value)}
-            required={isAdmin}
-          />
-        </div>
-
         <div className="dialog-lock-note">
           <Lock size={16} color="#00B8A9" />
           <span>Anyone with revoked access is refused immediately.</span>
@@ -136,14 +118,12 @@ export function ShareDialog({ doc, isAdmin, onClose, onShared }: ShareDialogProp
 
 interface RevokeDialogProps {
   doc: MyDocument | null;
-  isAdmin: boolean;
   onClose: () => void;
   onRevoked: () => void;
 }
 
-export function RevokeDialog({ doc, isAdmin, onClose, onRevoked }: RevokeDialogProps) {
+export function RevokeDialog({ doc, onClose, onRevoked }: RevokeDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
-  const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
 
@@ -151,7 +131,6 @@ export function RevokeDialog({ doc, isAdmin, onClose, onRevoked }: RevokeDialogP
     const el = dialogRef.current;
     if (!el) return;
     if (doc && !el.open) {
-      setReason("");
       setError(null);
       el.showModal();
     } else if (!doc && el.open) {
@@ -166,7 +145,6 @@ export function RevokeDialog({ doc, isAdmin, onClose, onRevoked }: RevokeDialogP
     try {
       await apiFetch(`/documents/${doc.id}/shares/${userId}`, {
         method: "DELETE",
-        body: JSON.stringify({ reason: reason.trim() || undefined }),
       });
       onRevoked();
       onClose();
@@ -186,21 +164,6 @@ export function RevokeDialog({ doc, isAdmin, onClose, onRevoked }: RevokeDialogP
         </p>
 
         {error && <div className="alert-error">{error}</div>}
-
-        {isAdmin && (
-          <div className="field-group">
-            <label className="field-label" htmlFor="revoke-reason">
-              Reason (required for admins, min 10 chars)
-            </label>
-            <input
-              id="revoke-reason"
-              className="field-input"
-              placeholder="Enter reason for revoking access"
-              value={reason}
-              onChange={(e) => setReason(e.target.value)}
-            />
-          </div>
-        )}
 
         {doc && doc.shares.length === 0 ? (
           <p className="page-subtitle">This document has no active shares.</p>
